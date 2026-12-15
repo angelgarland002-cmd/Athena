@@ -1,0 +1,102 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: #0a0a0a;
+  color: #f5f5f5;
+}
+header {
+  display: flex; align-items: center; gap: 16px;
+  padding: 16px 20px;
+  background: linear-gradient(180deg, #1a0000, #0a0a0a);
+  border-bottom: 3px solid #d40000;
+}
+.logo { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; border: 2px solid #d40000; }
+.brand h1 { margin: 0; font-size: 2.4rem; letter-spacing: 6px; color: #fff; }
+.brand p { margin: 2px 0 0; color: #ff3b3b; font-weight: 700; letter-spacing: 1px; font-size: 0.85rem; }
+
+nav#tabs {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  padding: 12px 20px; background: #141414;
+  position: sticky; top: 0; z-index: 10;
+}
+nav#tabs button {
+  background: #222; color: #fff; border: 1px solid #444;
+  padding: 10px 16px; border-radius: 999px; cursor: pointer; font-size: 1rem;
+}
+nav#tabs button.active { background: #d40000; border-color: #d40000; font-weight: 700; }
+
+main { max-width: 900px; margin: 0 auto; padding: 20px; }
+.view { display: none; }
+.view.active { display: block; }
+h2 { color: #fff; border-bottom: 2px solid #d40000; padding-bottom: 6px; }
+.hint { color: #bbb; font-size: 0.92rem; }
+.field-label { display: block; margin: 18px 0 8px; font-weight: 700; color: #ff6b6b; }
+
+input[type="text"], textarea, select {
+  width: 100%; padding: 12px; border-radius: 8px;
+  border: 1px solid #444; background: #1a1a1a; color: #fff; font-size: 1rem;
+}
+textarea { resize: vertical; }
+.row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+.row.wrap { flex-wrap: wrap; }
+.row > div { flex: 1; min-width: 160px; }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 22px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  background: #1e1e1e; color: #eee; border: 1px solid #555;
+  padding: 8px 14px; border-radius: 999px; cursor: pointer; font-size: 0.95rem;
+}
+.chip.on { background: #d40000; border-color: #ff3b3b; color: #fff; font-weight: 700; }
+
+.btn {
+  border: none; border-radius: 10px; padding: 12px 20px;
+  font-size: 1rem; cursor: pointer; font-weight: 700;
+}
+.btn.primary { background: #d40000; color: #fff; }
+.btn.primary:hover { background: #f00000; }
+.btn.secondary { background: #2a2a2a; color: #fff; border: 1px solid #555; }
+.btn.big { font-size: 1.2rem; padding: 16px 28px; }
+.btn:disabled { opacity: 0.5; cursor: wait; }
+
+.banner {
+  background: #3a2a00; border: 1px solid #d4a000; color: #ffe9a8;
+  padding: 12px 16px; border-radius: 10px; margin: 14px 0;
+}
+.hidden { display: none !important; }
+.status { min-height: 1.4em; font-weight: 600; }
+audio { width: 100%; margin: 10px 0; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
+.card { background: #161616; border: 1px solid #333; border-radius: 14px; padding: 20px; }
+.card h3 { margin-top: 0; color: #ff3b3b; }
+.card .price { font-size: 1.8rem; font-weight: 800; color: #fff; }
+.card ul { padding-left: 18px; color: #ddd; }
+.card a.btn { display: inline-block; text-decoration: none; margin-top: 10px; }
+
+.library-item {
+  background: #161616; border: 1px solid #333; border-radius: 12px;
+  padding: 14px; margin-bottom: 12px;
+}
+.library-item h4 { margin: 0 0 4px; }
+.radio-box { background: #161616; border: 1px solid #d40000; border-radius: 14px; padding: 20px; }
+#radio-now { font-size: 1.15rem; font-weight: 700; }
+
+video#cam { width: 100%; max-width: 480px; background: #000; border-radius: 12px; border: 1px solid #333; }
+.chat-log {
+  background: #111; border: 1px solid #333; border-radius: 10px;
+  height: 180px; overflow-y: auto; padding: 12px; margin-bottom: 4px;
+}
+.chat-log p { margin: 4px 0; }
+.studio-photo { width: 100%; border-radius: 14px; border: 1px solid #333; }
+
+.mixer { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 16px; }
+.channel {
+  background: #161616; border: 1px solid #333; border-radius: 10px;
+  padding: 12px; text-align: center; width: 92px;
+}
+.channel input[type="range"] { writing-mode: vertical-lr; direction: rtl; height: 130px; }
+.channel label { display: block; margin-top: 8px; font-size: 0.85rem; color: #ff6b6b; font-weight: 700; }
+
+footer { text-align: center; padding: 28px 16px; border-top: 2px solid #d40000; margin-top: 30px; }

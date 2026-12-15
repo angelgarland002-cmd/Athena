@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: athena
+    env: node
+    plan: free
+    buildCommand: ""
+    startCommand: node server.js
+    envVars:
+      - key: ELEVENLABS_API_KEY
+        sync: false

@@ -1,0 +1,14 @@
+{
+  "name": "athena-website",
+  "version": "1.0.0",
+  "description": "ATHENA — Make Music. The app where everyone's a star. Subscriber website with server-side ElevenLabs Music generation.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
