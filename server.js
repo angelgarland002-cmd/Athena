@@ -306,6 +306,23 @@ function serveRadioTrack(req, res, urlPath) {
   });
 }
 
+
+// ---------- Athena's Community + feedback (best-effort storage) ----------
+// Simple message board + feedback box. Stored in a local JSON file
+// on a best-effort basis: on Render's free tier the file can reset
+// on redeploy/restart, so treat these as a live board, not an archive.
+const COMMUNITY_FILE = path.join(__dirname, "data", "community.json");
+let communityData = { messages: [], feedback: [] };
+try {
+  communityData = JSON.parse(fs.readFileSync(COMMUNITY_FILE, "utf8"));
+} catch (e) { /* first run / ephemeral host */ }
+function saveCommunity() {
+  try {
+    fs.mkdirSync(path.dirname(COMMUNITY_FILE), { recursive: true });
+    fs.writeFileSync(COMMUNITY_FILE, JSON.stringify(communityData, null, 2));
+  } catch (e) { console.error("Could not save community data:", e.message); }
+}
+
 // ---------- routes ----------
 
 const server = http.createServer(async (req, res) => {
@@ -372,6 +389,37 @@ const server = http.createServer(async (req, res) => {
 
   if (urlPath.startsWith("/radio/") && urlPath.endsWith(".mp3") && req.method === "GET") {
     return serveRadioTrack(req, res, urlPath);
+  }
+
+
+  if (urlPath === "/api/community" && req.method === "GET") {
+    return sendJson(res, 200, { messages: communityData.messages.slice(-100) });
+  }
+
+  if (urlPath === "/api/community" && req.method === "POST") {
+    let body;
+    try { body = await readBody(req); } catch (e) {
+      return sendJson(res, 400, { error: "bad_request", message: "Something was wrong with that request. Try again." });
+    }
+    const message = String(body.message || "").trim().slice(0, 500);
+    if (!message) return sendJson(res, 400, { error: "bad_request", message: "Write a message first." });
+    const entry = { name: String(body.name || "Athena fan").trim().slice(0, 40) || "Athena fan", message, at: new Date().toISOString() };
+    communityData.messages.push(entry);
+    if (communityData.messages.length > 500) communityData.messages = communityData.messages.slice(-500);
+    saveCommunity();
+    return sendJson(res, 200, { ok: true, entry });
+  }
+
+  if (urlPath === "/api/feedback" && req.method === "POST") {
+    let body;
+    try { body = await readBody(req); } catch (e) {
+      return sendJson(res, 400, { error: "bad_request", message: "Something was wrong with that request. Try again." });
+    }
+    const message = String(body.message || "").trim().slice(0, 1000);
+    if (!message) return sendJson(res, 400, { error: "bad_request", message: "Tell us what's not working first." });
+    communityData.feedback.push({ name: String(body.name || "").trim().slice(0, 40), message, at: new Date().toISOString() });
+    saveCommunity();
+    return sendJson(res, 200, { ok: true, message: "Thank you! We got it and we'll get it working properly soon." });
   }
 
   if (urlPath.startsWith("/api/")) {

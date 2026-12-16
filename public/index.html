@@ -22,6 +22,7 @@
   <button data-view="radio">Athena Radio</button>
   <button data-view="podcast">Podcast Room</button>
   <button data-view="studio">Studio Room</button>
+  <button data-view="community">Community</button>
   <button data-view="subscribe">Subscribe</button>
 </nav>
 
@@ -29,6 +30,7 @@
   <!-- ============ CREATE ============ -->
   <section id="view-create" class="view active">
     <h2>Create your song</h2>
+    <div class="banner construction-banner">🚧 We're up, live and running — but still under a little construction. Please bear with us if some features aren't exactly working as they should be. Don't worry, we'll have them working properly soon.</div>
     <p class="hint">Pick your styles and sounds, write your own lyrics if you want, then hit Generate. Every style is welcome here — rock, country, rap, reggae, opera, all of it. You're the star of your own music.</p>
 
     <div id="gen-banner" class="banner hidden"></div>
@@ -183,6 +185,35 @@
     </div>
     <p id="mix-status" class="status"></p>
     <p class="hint">To save your mix: tap Record, play the song through, tap Stop, then Download. The download is a webm audio file.</p>
+  </section>
+
+
+  <!-- ============ COMMUNITY ============ -->
+  <section id="view-community" class="view">
+    <h2>🤝 Athena's Community</h2>
+    <p class="hint">Athena isn't a station where you're by yourself — it's a community. Talk music, talk life, meet the other stars making songs here, and jump into live rooms together.</p>
+    <div class="cards">
+      <div class="card"><h3>🎙️ Live Podcast Room</h3><p>Live interaction with music stars and each other — multiple guests can join the same room at once and talk back and forth from their phones. Tap in, or text the link to a guest.</p><p class="join-link">https://meet.jit.si/AthenaPodcastRoom-13</p><button class="btn primary" data-goto="podcast">Open the Podcast Room</button></div>
+      <div class="card"><h3>📻 Athena Radio</h3><p>One shared station, picked by the Athena owners. Everyone tunes in and hears the same songs, just like real radio.</p><button class="btn primary" data-goto="radio">Tune in</button></div>
+      <div class="card"><h3>🎵 Get your song on the radio</h3><p>Made a song you're proud of? Submit it from your Library for the owners to consider for the station playlist.</p><button class="btn primary" data-goto="library">Go to my Library</button></div>
+    </div>
+    <h3>Community board</h3>
+    <p class="hint">Say hello, talk about music or anything else. No account needed — just your name and your message.</p>
+    <div id="community-log" class="chat-log"></div>
+    <div class="row wrap">
+      <input id="community-name" type="text" placeholder="Your name">
+      <input id="community-input" type="text" placeholder="Write to the community...">
+      <button id="community-send" class="btn primary">Post</button>
+    </div>
+    <p id="community-status" class="status"></p>
+    <h3>Something not working?</h3>
+    <p class="hint">We're still under a little construction. Tell us what part isn't working and we'll fix it.</p>
+    <div class="row wrap">
+      <input id="feedback-name" type="text" placeholder="Your name (optional)">
+    </div>
+    <textarea id="feedback-input" rows="3" placeholder="This part's not working: ..."></textarea>
+    <div class="row"><button id="feedback-send" class="btn secondary">Send feedback</button></div>
+    <p id="feedback-status" class="status"></p>
   </section>
 
   <!-- ============ SUBSCRIBE ============ -->

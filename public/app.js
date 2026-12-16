@@ -446,3 +446,55 @@ $("mix-record").addEventListener("click", () => {
   $("mix-status").textContent = "⏺ Recording your mix… play the song and move the sliders. Tap Stop when you're done.";
   studioPlayer.play().catch(() => {});
 });
+
+// ---------- Athena's Community board + feedback ----------
+document.querySelectorAll("[data-goto]").forEach((btn) =>
+  btn.addEventListener("click", () => {
+    const tab = document.querySelector(`#tabs button[data-view="${btn.dataset.goto}"]`);
+    if (tab) tab.click();
+  })
+);
+function renderCommunity(messages) {
+  const log = $("community-log");
+  log.innerHTML = messages.length
+    ? messages.map((m) => `<p><strong></strong> <span></span></p>`).join("")
+    : "<p class='hint'>No messages yet — be the first to say hello.</p>";
+  [...log.querySelectorAll("p")].forEach((p, i) => {
+    if (!messages[i]) return;
+    p.querySelector("strong").textContent = messages[i].name + ":";
+    p.querySelector("span").textContent = messages[i].message;
+  });
+  log.scrollTop = log.scrollHeight;
+}
+function loadCommunity() {
+  fetch("/api/community").then((r) => r.json())
+    .then((data) => renderCommunity(data.messages || []))
+    .catch(() => {});
+}
+loadCommunity();
+$("community-send").addEventListener("click", async () => {
+  const message = $("community-input").value.trim();
+  if (!message) { $("community-status").textContent = "Write a message first."; return; }
+  try {
+    const res = await fetch("/api/community", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: $("community-name").value.trim(), message }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) { $("community-input").value = ""; $("community-status").textContent = "Posted to Athena's Community."; loadCommunity(); }
+    else $("community-status").textContent = "⚠️ " + (data.message || "Couldn't post right now.");
+  } catch (e) { $("community-status").textContent = "⚠️ Couldn't reach Athena. Try again."; }
+});
+$("feedback-send").addEventListener("click", async () => {
+  const message = $("feedback-input").value.trim();
+  if (!message) { $("feedback-status").textContent = "Tell us what's not working first."; return; }
+  try {
+    const res = await fetch("/api/feedback", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: $("feedback-name").value.trim(), message }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) { $("feedback-input").value = ""; $("feedback-status").textContent = "✅ " + data.message; }
+    else $("feedback-status").textContent = "⚠️ " + (data.message || "Couldn't send right now.");
+  } catch (e) { $("feedback-status").textContent = "⚠️ Couldn't reach Athena. Try again."; }
+});
