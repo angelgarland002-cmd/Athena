@@ -23,6 +23,7 @@ document.querySelectorAll("#tabs button").forEach((btn) => {
     btn.classList.add("active");
     $("view-" + btn.dataset.view).classList.add("active");
     if (btn.dataset.view === "library") renderLibrary();
+    if (btn.dataset.view === "studio" && typeof refreshStudioSongs === "function") refreshStudioSongs();
   });
 });
 
@@ -251,19 +252,25 @@ $("demo-sound").addEventListener("click", () => {
   $("gen-status").textContent = "▶ That's the built-in demo sound — just a speaker test, not an AI song.";
 });
 
-// ---------- podcast room ----------
-let camStream = null;
-$("cam-start").addEventListener("click", async () => {
-  try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-    $("cam").srcObject = camStream;
-  } catch (e) {
-    alert("Camera didn't turn on. Check your browser's camera permission.");
+// ---------- podcast room (live Jitsi video room) ----------
+const PODCAST_ROOM = "AthenaPodcastRoom-13";
+const PODCAST_LINK = "https://meet.jit.si/" + PODCAST_ROOM;
+$("podcast-join").addEventListener("click", () => {
+  const frame = $("podcast-frame");
+  if (!frame.src) {
+    frame.src = PODCAST_LINK + "#config.prejoinPageEnabled=false";
   }
+  $("podcast-frame-box").classList.remove("hidden");
+  $("podcast-status").textContent =
+    "🎙️ You're joining the Podcast Room. Allow camera and microphone when your phone asks. Text this link to your guest so they can join you: " + PODCAST_LINK;
 });
-$("cam-stop").addEventListener("click", () => {
-  if (camStream) camStream.getTracks().forEach((t) => t.stop());
-  $("cam").srcObject = null;
+$("podcast-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(PODCAST_LINK);
+    $("podcast-status").textContent = "📋 Join link copied — paste it into a text to your guest: " + PODCAST_LINK;
+  } catch (e) {
+    $("podcast-status").textContent = "Copy this link and text it to your guest: " + PODCAST_LINK;
+  }
 });
 $("chat-send").addEventListener("click", () => {
   const input = $("chat-input");
@@ -276,10 +283,124 @@ $("chat-send").addEventListener("click", () => {
   input.value = "";
 });
 
-// ---------- studio mixer ----------
-["Vocals", "Guitar", "Bass", "Drums", "Keys", "Strings", "Reverb", "Master"].forEach((name) => {
-  const div = document.createElement("div");
-  div.className = "channel";
-  div.innerHTML = `<input type="range" min="0" max="100" value="70"><label>${name}</label>`;
-  $("mixer").appendChild(div);
+// ---------- studio room (real WebAudio mixing) ----------
+const studioPlayer = $("studio-player");
+let studioCtx = null, studioNodes = null, studioTitle = "";
+
+function refreshStudioSongs() {
+  const songs = loadLibrary();
+  const sel = $("studio-song");
+  sel.innerHTML = songs.length
+    ? songs.map((s, i) => `<option value="${i}">🎵 ${s.title}</option>`).join("")
+    : `<option value="">No songs in your Library yet</option>`;
+}
+refreshStudioSongs();
+
+function loadIntoStudio(src, title) {
+  studioTitle = title;
+  studioPlayer.src = src;
+  $("studio-now").textContent = "🎚️ Loaded in the Studio: " + title + " — hit play, then move the sliders.";
+  ensureStudioGraph();
+}
+
+$("studio-load").addEventListener("click", () => {
+  const songs = loadLibrary();
+  const i = parseInt($("studio-song").value, 10);
+  if (!songs[i]) {
+    $("studio-now").textContent = "No Library song to load — make one in Create and save it, or upload a file below.";
+    return;
+  }
+  loadIntoStudio(songs[i].dataUrl, songs[i].title);
+});
+
+$("studio-upload").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  loadIntoStudio(URL.createObjectURL(file), file.name.replace(/\.[^.]+$/, ""));
+});
+
+function ensureStudioGraph() {
+  if (studioCtx) { studioCtx.resume().catch(() => {}); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  studioCtx = new AC();
+  const source = studioCtx.createMediaElementSource(studioPlayer);
+  const bass = studioCtx.createBiquadFilter();
+  bass.type = "lowshelf"; bass.frequency.value = 200;
+  const treble = studioCtx.createBiquadFilter();
+  treble.type = "highshelf"; treble.frequency.value = 4000;
+  const volume = studioCtx.createGain();
+  // Echo: delay line with feedback, mixed back in by the Echo slider.
+  const delay = studioCtx.createDelay(1.0);
+  delay.delayTime.value = 0.28;
+  const feedback = studioCtx.createGain(); feedback.gain.value = 0.35;
+  const echoMix = studioCtx.createGain(); echoMix.gain.value = 0;
+  const recordDest = studioCtx.createMediaStreamDestination();
+
+  source.connect(bass).connect(treble).connect(volume);
+  volume.connect(studioCtx.destination);
+  volume.connect(recordDest);
+  volume.connect(delay).connect(feedback).connect(delay);
+  delay.connect(echoMix);
+  echoMix.connect(studioCtx.destination);
+  echoMix.connect(recordDest);
+
+  studioNodes = { bass, treble, volume, echoMix, recordDest };
+  applyMix();
+}
+
+function applyMix() {
+  studioPlayer.playbackRate = parseInt($("mix-speed").value, 10) / 100;
+  if (!studioNodes) return;
+  const t = studioCtx.currentTime;
+  studioNodes.volume.gain.setTargetAtTime(parseInt($("mix-volume").value, 10) / 100, t, 0.03);
+  studioNodes.bass.gain.setTargetAtTime(parseInt($("mix-bass").value, 10), t, 0.03);
+  studioNodes.treble.gain.setTargetAtTime(parseInt($("mix-treble").value, 10), t, 0.03);
+  studioNodes.echoMix.gain.setTargetAtTime(parseInt($("mix-echo").value, 10) / 100, t, 0.03);
+}
+["mix-volume", "mix-bass", "mix-treble", "mix-echo", "mix-speed"].forEach((id) =>
+  $(id).addEventListener("input", () => { ensureStudioGraph(); applyMix(); })
+);
+studioPlayer.addEventListener("play", () => { ensureStudioGraph(); applyMix(); });
+
+$("mix-reset").addEventListener("click", () => {
+  $("mix-volume").value = 100; $("mix-bass").value = 0;
+  $("mix-treble").value = 0; $("mix-echo").value = 0; $("mix-speed").value = 100;
+  applyMix();
+  $("mix-status").textContent = "Sliders reset.";
+});
+
+// Record the processed mix and offer it as a download.
+let mixRecorder = null, mixChunks = [];
+$("mix-record").addEventListener("click", () => {
+  const btn = $("mix-record");
+  if (mixRecorder && mixRecorder.state === "recording") {
+    mixRecorder.stop();
+    return;
+  }
+  if (!studioPlayer.src) {
+    $("mix-status").textContent = "Load a song first, then record your mix.";
+    return;
+  }
+  ensureStudioGraph();
+  if (!window.MediaRecorder || !studioNodes) {
+    $("mix-status").textContent = "Recording isn't supported in this browser — the sliders still work live.";
+    return;
+  }
+  mixChunks = [];
+  mixRecorder = new MediaRecorder(studioNodes.recordDest.stream);
+  mixRecorder.ondataavailable = (e) => { if (e.data.size) mixChunks.push(e.data); };
+  mixRecorder.onstop = () => {
+    const blob = new Blob(mixChunks, { type: mixRecorder.mimeType || "audio/webm" });
+    const link = $("mix-download");
+    link.href = URL.createObjectURL(blob);
+    link.download = (studioTitle || "athena-studio-mix").replace(/[^\w\- ]/g, "") + " (studio mix).webm";
+    link.classList.remove("hidden");
+    btn.textContent = "⏺ Record my mix";
+    $("mix-status").textContent = "✅ Mix recorded — tap Download my mix to keep it.";
+  };
+  mixRecorder.start();
+  btn.textContent = "⏹ Stop recording";
+  $("mix-status").textContent = "⏺ Recording your mix… play the song and move the sliders. Tap Stop when you're done.";
+  studioPlayer.play().catch(() => {});
 });

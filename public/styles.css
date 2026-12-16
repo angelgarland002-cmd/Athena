@@ -100,3 +100,9 @@ video#cam { width: 100%; max-width: 480px; background: #000; border-radius: 12px
 .channel label { display: block; margin-top: 8px; font-size: 0.85rem; color: #ff6b6b; font-weight: 700; }
 
 footer { text-align: center; padding: 28px 16px; border-top: 2px solid #d40000; margin-top: 30px; }
+
+/* podcast + studio */
+.join-link { font-size: 1.05rem; font-weight: 700; color: #ff6b6b; word-break: break-all; }
+#podcast-frame { width: 100%; height: 70vh; min-height: 420px; border: 1px solid #333; border-radius: 12px; background: #000; }
+#studio-player { width: 100%; margin: 10px 0; }
+#studio-upload { margin: 6px 0 10px; }
