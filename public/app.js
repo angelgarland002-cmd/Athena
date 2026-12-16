@@ -5,7 +5,7 @@ const STYLES = [
   "Dark Outlaw Country", "Dark Outlaw Country Rap", "Bluegrass",
   "R&B", "Soul", "Jazz", "Blues", "Hip Hop", "Rap", "Trap",
   "Pop", "Reggae", "Dancehall", "Latin", "Reggaeton", "House",
-  "EDM", "Folk", "Gospel", "Classical", "Opera", "Lo-Fi", "Funk",
+  "EDM", "Electric Villain", "Folk", "Gospel", "Classical", "Opera", "Lo-Fi", "Funk",
 ];
 const SOUNDS = [
   "Electric Guitar", "Acoustic Guitar", "Slide Guitar", "Bass Guitar",
