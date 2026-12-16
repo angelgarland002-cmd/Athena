@@ -63,7 +63,7 @@ function monthKey() {
 // Returns { ok, plan, planKey, used, limit, remaining } or { ok:false, ... }
 function checkCode(code) {
   if (!code || typeof code !== "string") return { ok: false, reason: "missing" };
-  const entry = loadCodes()[code.trim().toUpperCase()];
+  const entry = loadCodes()[code.trim().toUpperCase()] || issuedCodes[code.trim().toUpperCase()];
   if (!entry || !config.plans[entry.plan]) return { ok: false, reason: "invalid" };
   const plan = config.plans[entry.plan];
   const usage = loadUsage();
@@ -274,6 +274,99 @@ async function handleGenerate(req, res) {
 }
 
 
+
+// ---------- automatic subscriber access (Stripe email claim) ----------
+// After paying through a Stripe Payment Link, a subscriber enters
+// the email they paid with. The server asks Stripe (read-only,
+// STRIPE_SECRET_KEY from the host environment — never in chat or
+// the browser) whether that email has an active subscription, and
+// if so issues a personal access code for the right plan. No key
+// yet = friendly "being switched on" message; site keeps working
+// with manual codes.
+const crypto = require("crypto");
+const ISSUED_FILE = path.join(__dirname, "data", "issued-codes.json");
+let issuedCodes = {};
+try { issuedCodes = JSON.parse(fs.readFileSync(ISSUED_FILE, "utf8")); } catch (e) { /* first run / ephemeral host */ }
+function saveIssued() {
+  try {
+    fs.mkdirSync(path.dirname(ISSUED_FILE), { recursive: true });
+    fs.writeFileSync(ISSUED_FILE, JSON.stringify(issuedCodes, null, 2));
+  } catch (e) { console.error("Could not save issued codes:", e.message); }
+}
+function personalCode(email, planKey) {
+  const salt = process.env.ACCESS_CODE_SECRET || process.env.ELEVENLABS_API_KEY || process.env.STRIPE_SECRET_KEY || "athena";
+  const digest = crypto.createHmac("sha256", salt).update(email.toLowerCase() + "|" + planKey).digest();
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let suffix = "";
+  for (let i = 0; i < 8; i++) suffix += alphabet[digest[i] % alphabet.length];
+  return "ATHENA-" + suffix;
+}
+async function stripeGet(pathname, params) {
+  const qs = new URLSearchParams(params || {}).toString();
+  const res = await fetch("https://api.stripe.com" + pathname + (qs ? "?" + qs : ""), {
+    headers: { Authorization: "Bearer " + process.env.STRIPE_SECRET_KEY },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!res.ok) throw new Error("Stripe " + res.status);
+  return res.json();
+}
+function planFromSubscription(sub) {
+  const item = sub && sub.items && sub.items.data && sub.items.data[0];
+  const price = item && item.price;
+  if (!price) return null;
+  const byAmount = { 1000: "rocker", 2000: "rockstar", 3000: "celebrity" };
+  if (byAmount[price.unit_amount]) return byAmount[price.unit_amount];
+  const label = ((price.nickname || "") + " " + ((price.product && price.product.name) || "")).toLowerCase();
+  if (label.includes("celebrity")) return "celebrity";
+  if (label.includes("rock star") || label.includes("rockstar")) return "rockstar";
+  if (label.includes("rocker")) return "rocker";
+  return null;
+}
+const claimAttempts = new Map(); // simple abuse brake
+async function handleClaim(req, res) {
+  let body;
+  try { body = await readBody(req); } catch (e) {
+    return sendJson(res, 400, { error: "bad_request", message: "Something was wrong with that request. Try again." });
+  }
+  const email = String(body.email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return sendJson(res, 400, { error: "bad_email", message: "That email doesn't look right. Enter the email you used at checkout." });
+  }
+  if (!process.env.STRIPE_SECRET_KEY) {
+    return sendJson(res, 503, { error: "not_connected", message: "Automatic access is being switched on right now. If you already have an access code, use that — or contact us and we'll get you in." });
+  }
+  const brakeKey = email + "|" + (req.socket.remoteAddress || "");
+  const now = Date.now();
+  const recent = (claimAttempts.get(brakeKey) || []).filter((t) => now - t < 3600000);
+  if (recent.length >= 10) return sendJson(res, 429, { error: "too_many", message: "Too many tries. Wait a bit and try again." });
+  recent.push(now); claimAttempts.set(brakeKey, recent);
+  try {
+    const customers = await stripeGet("/v1/customers", { email, limit: 10 });
+    const rank = { rocker: 1, rockstar: 2, celebrity: 3 };
+    let best = null;
+    for (const customer of customers.data || []) {
+      const subs = await stripeGet("/v1/subscriptions", { customer: customer.id, status: "all", limit: 20, "expand[]": "data.items.data.price.product" });
+      for (const sub of subs.data || []) {
+        if (sub.status !== "active" && sub.status !== "trialing") continue;
+        const planKey = planFromSubscription(sub);
+        if (planKey && (!best || rank[planKey] > rank[best])) best = planKey;
+      }
+    }
+    if (!best) {
+      return sendJson(res, 404, { error: "no_subscription", message: "No active Athena subscription found for that email. Check it's the exact email you used at checkout — or pick a plan on the Subscribe page." });
+    }
+    const code = personalCode(email, best);
+    issuedCodes[code] = { plan: best, name: email, email, issuedAt: new Date().toISOString() };
+    saveIssued();
+    const check = checkCode(code);
+    return sendJson(res, 200, { ok: true, code, plan: config.plans[best].name, remaining: check.remaining, limit: check.limit,
+      message: "You're in! Your " + config.plans[best].name + " access is unlocked — " + check.remaining + " of " + check.limit + " songs left this month." });
+  } catch (e) {
+    console.error("Stripe claim error:", e.message);
+    return sendJson(res, 502, { error: "upstream", message: "We couldn't check your subscription just now. Try again in a minute." });
+  }
+}
+
 // ---------- Athena Radio (owner-curated shared station) ----------
 // The owners choose what plays. Everyone who tunes in hears the
 // same station playlist. Subscriber submissions are recorded for
@@ -333,6 +426,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       app: "Athena",
       generationConnected: !!process.env.ELEVENLABS_API_KEY,
+      automaticAccess: !!process.env.STRIPE_SECRET_KEY,
       plans: Object.entries(config.plans).map(([key, p]) => ({
         key,
         name: p.name,
@@ -356,6 +450,10 @@ const server = http.createServer(async (req, res) => {
       limit: check.limit,
       remaining: check.remaining,
     });
+  }
+
+  if (urlPath === "/api/claim" && req.method === "POST") {
+    return handleClaim(req, res);
   }
 
   if (urlPath === "/api/generate" && req.method === "POST") {

@@ -98,6 +98,37 @@ $("check-code").addEventListener("click", async () => {
   }
 });
 
+
+// ---------- automatic access: claim by checkout email ----------
+document.querySelectorAll(".claim-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const box = btn.closest(".claim-box");
+    const email = box.querySelector(".claim-email").value.trim();
+    const out = box.querySelector(".claim-status");
+    if (!email) { out.textContent = "Enter the email you paid with first."; return; }
+    btn.disabled = true;
+    out.textContent = "Checking your subscription...";
+    try {
+      const res = await fetch("/api/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.code) {
+        codeInput.value = data.code;
+        localStorage.setItem("athena-code", data.code);
+        $("code-status").textContent = data.message;
+        out.textContent = "✅ " + data.message + " Your code is saved on this device — head to Create and make your song!";
+      } else {
+        out.textContent = "⚠️ " + (data.message || "Couldn't check right now. Try again.");
+      }
+    } catch (e) {
+      out.textContent = "⚠️ Couldn't reach Athena. Check your connection and try again.";
+    } finally { btn.disabled = false; }
+  });
+});
+
 // ---------- generate ----------
 let currentSong = null; // { title, blob, url }
 

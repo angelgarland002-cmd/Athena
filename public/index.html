@@ -42,6 +42,15 @@
     </div>
     <p id="code-status" class="hint"></p>
 
+    <div class="claim-box">
+      <label class="field-label">Already subscribed? Enter the email you paid with</label>
+      <div class="row">
+        <input class="claim-email" type="email" placeholder="you@example.com" autocomplete="email">
+        <button class="btn primary claim-btn">Get my access</button>
+      </div>
+      <p class="claim-status hint"></p>
+    </div>
+
     <label class="field-label">Styles (pick any mix)</label>
     <div id="style-chips" class="chips"></div>
 
@@ -219,8 +228,18 @@
   <!-- ============ SUBSCRIBE ============ -->
   <section id="view-subscribe" class="view">
     <h2>Subscribe</h2>
-    <p class="hint">Pick your plan. Checkout is secure through Stripe — card and Cash App Pay accepted. After you join, you'll get your personal access code for song generation.</p>
+    <p class="hint">Pick your plan. Checkout is secure through Stripe — card and Cash App Pay accepted. After paying, come back here and enter your checkout email below to unlock your songs instantly — no waiting for a code from us.</p>
     <div id="plan-cards" class="cards"></div>
+
+    <div class="claim-box">
+      <label class="field-label">Already subscribed? Enter the email you paid with</label>
+      <div class="row">
+        <input class="claim-email" type="email" placeholder="you@example.com" autocomplete="email">
+        <button class="btn primary claim-btn">Get my access</button>
+      </div>
+      <p class="claim-status hint"></p>
+    </div>
+
   </section>
 </main>
 
