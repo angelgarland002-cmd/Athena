@@ -193,10 +193,17 @@ function renderLibrary() {
       <audio controls src="${song.dataUrl}"></audio>
       <div class="row">
         <a class="btn secondary" href="${song.dataUrl}" download="${song.title.replace(/[^\w\- ]/g, "")}.mp3">⬇ Download</a>
+        <button class="btn secondary" data-submit-radio="${i}">📻 Submit for radio</button>
         <button class="btn secondary" data-del="${i}">Delete</button>
       </div>`;
     box.appendChild(div);
   });
+  box.querySelectorAll("[data-submit-radio]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const song = loadLibrary()[parseInt(btn.dataset.submitRadio, 10)];
+      if (song) submitForRadio(song.title, btn);
+    })
+  );
   box.querySelectorAll("[data-del]").forEach((btn) =>
     btn.addEventListener("click", () => {
       const songs2 = loadLibrary();
@@ -207,26 +214,61 @@ function renderLibrary() {
   );
 }
 
-// ---------- radio ----------
+// ---------- radio (shared owner-curated station) ----------
+let radioTracks = [];
 let radioIndex = 0;
+fetch("/api/radio")
+  .then((r) => r.json())
+  .then((data) => {
+    radioTracks = data.tracks || [];
+    $("radio-playlist").innerHTML = radioTracks.length
+      ? radioTracks.map((t, i) => `<div class="library-item"><h4>📻 ${t.title}</h4><p class="hint">${t.artist || "Athena"}</p><button class="btn secondary" data-radio="${i}">▶ Play</button></div>`).join("")
+      : "<p class='hint'>The station playlist is being put together — check back soon.</p>";
+    $("radio-playlist").querySelectorAll("[data-radio]").forEach((btn) =>
+      btn.addEventListener("click", () => radioPlay(parseInt(btn.dataset.radio, 10)))
+    );
+  })
+  .catch(() => { $("radio-now").textContent = "Couldn't reach the station right now. Try again in a minute."; });
+
 function radioPlay(index) {
-  const songs = loadLibrary();
-  if (songs.length === 0) {
-    $("radio-now").textContent = "No songs in your Library yet — make one in Create first.";
+  if (radioTracks.length === 0) {
+    $("radio-now").textContent = "The station playlist is being put together — check back soon.";
     return;
   }
-  radioIndex = ((index % songs.length) + songs.length) % songs.length;
-  const song = songs[radioIndex];
-  $("radio-now").textContent = "📻 Now playing on Athena Radio: " + song.title;
-  $("radio-player").src = song.dataUrl;
+  radioIndex = ((index % radioTracks.length) + radioTracks.length) % radioTracks.length;
+  const track = radioTracks[radioIndex];
+  $("radio-now").textContent = "📻 Now playing on Athena Radio: " + track.title + (track.artist ? " — " + track.artist : "");
+  $("radio-player").src = track.src;
   $("radio-player").play().catch(() => {});
 }
 $("radio-play").addEventListener("click", () => radioPlay(radioIndex));
 $("radio-next").addEventListener("click", () =>
-  radioPlay($("radio-shuffle").checked ? Math.floor(Math.random() * loadLibrary().length) : radioIndex + 1)
+  radioPlay($("radio-shuffle").checked ? Math.floor(Math.random() * radioTracks.length) : radioIndex + 1)
 );
 $("radio-prev").addEventListener("click", () => radioPlay(radioIndex - 1));
 $("radio-player").addEventListener("ended", () => $("radio-next").click());
+
+// Submit a song for the owners to consider for the station.
+// Submissions never auto-play; owners add chosen songs to the playlist.
+async function submitForRadio(title, statusEl) {
+  const code = codeInput.value.trim();
+  if (!code) { statusEl.textContent = "Type your subscriber access code in Create first, then submit."; return; }
+  try {
+    const res = await fetch("/api/radio/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, title }),
+    });
+    const data = await res.json().catch(() => ({}));
+    statusEl.textContent = (res.ok ? "📻 " : "⚠️ ") + (data.message || "Couldn't submit right now. Try again.");
+  } catch (e) {
+    statusEl.textContent = "⚠️ Couldn't reach Athena. Check your connection and try again.";
+  }
+}
+$("submit-radio").addEventListener("click", () => {
+  if (!currentSong) return;
+  submitForRadio(currentSong.title, $("gen-status"));
+});
 
 // ---------- demo sound (built-in, clearly labeled) ----------
 let demoCtx = null;

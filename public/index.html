@@ -95,6 +95,7 @@
       <div class="row wrap">
         <button id="download" class="btn secondary">⬇ Download MP3</button>
         <button id="save-library" class="btn secondary">💾 Save to my Library</button>
+        <button id="submit-radio" class="btn secondary">📻 Submit for radio consideration</button>
       </div>
     </div>
   </section>
@@ -109,17 +110,19 @@
   <!-- ============ RADIO ============ -->
   <section id="view-radio" class="view">
     <h2>📻 Athena Radio</h2>
-    <p class="hint">Your songs, on the air. Athena Radio plays everything in your Library back to back.</p>
+    <p class="hint">One station for everybody. The Athena owners pick what plays, and everyone who tunes in hears the same songs — just like real radio. Want your song on the station? Submit it from your Library for the owners to consider.</p>
     <div class="radio-box">
-      <p id="radio-now">Nothing playing yet.</p>
+      <p id="radio-now">Tune in to hear the station.</p>
       <audio id="radio-player" controls></audio>
       <div class="row">
         <button id="radio-prev" class="btn secondary">⏮ Prev</button>
-        <button id="radio-play" class="btn primary">▶ Play the station</button>
+        <button id="radio-play" class="btn primary">▶ Tune in to Athena Radio</button>
         <button id="radio-next" class="btn secondary">Next ⏭</button>
         <label class="check"><input type="checkbox" id="radio-shuffle"> Shuffle</label>
       </div>
     </div>
+    <h3>On the station playlist</h3>
+    <div id="radio-playlist"></div>
   </section>
 
   <!-- ============ PODCAST ============ -->

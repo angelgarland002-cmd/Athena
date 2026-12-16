@@ -273,6 +273,39 @@ async function handleGenerate(req, res) {
   res.end(audio);
 }
 
+
+// ---------- Athena Radio (owner-curated shared station) ----------
+// The owners choose what plays. Everyone who tunes in hears the
+// same station playlist. Subscriber submissions are recorded for
+// owner review and NEVER auto-play; a song goes on air only when
+// the owners add it to this playlist.
+const RADIO_PLAYLIST = [
+  {
+    title: "13's Riding Through the Dark",
+    artist: "Athena",
+    src: "/radio/13-riding-through-the-dark.mp3",
+  },
+];
+const RADIO_SUBMISSIONS_FILE = path.join(__dirname, "data", "radio-submissions.json");
+let radioSubmissions = [];
+try {
+  radioSubmissions = JSON.parse(fs.readFileSync(RADIO_SUBMISSIONS_FILE, "utf8"));
+} catch (e) { /* first run / ephemeral host: start empty */ }
+
+function serveRadioTrack(req, res, urlPath) {
+  // Tracks are stored base64-encoded (.mp3.b64.txt) so they can be
+  // committed as text; decode and serve as audio.
+  const name = path.basename(urlPath);
+  if (!/^[\w\- ]+\.mp3$/.test(name)) { res.writeHead(404); return res.end("Not found"); }
+  const file = path.join(PUBLIC_DIR, "radio", name + ".b64.txt");
+  fs.readFile(file, "utf8", (err, b64) => {
+    if (err) { res.writeHead(404); return res.end("Not found"); }
+    const audio = Buffer.from(b64.replace(/\s/g, ""), "base64");
+    res.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": audio.length, "Cache-Control": "public, max-age=86400" });
+    res.end(audio);
+  });
+}
+
 // ---------- routes ----------
 
 const server = http.createServer(async (req, res) => {
@@ -310,6 +343,35 @@ const server = http.createServer(async (req, res) => {
 
   if (urlPath === "/api/generate" && req.method === "POST") {
     return handleGenerate(req, res);
+  }
+
+
+  if (urlPath === "/api/radio" && req.method === "GET") {
+    return sendJson(res, 200, { station: "Athena Radio", tracks: RADIO_PLAYLIST });
+  }
+
+  if (urlPath === "/api/radio/submit" && req.method === "POST") {
+    let body;
+    try { body = await readBody(req); } catch (e) {
+      return sendJson(res, 400, { error: "bad_request", message: "Something was wrong with that request. Try again." });
+    }
+    const check = checkCode(body.code);
+    if (!check.ok) {
+      return sendJson(res, 401, { error: "bad_code", message: "That access code doesn't look right. Subscribers can submit songs for radio consideration." });
+    }
+    const title = String(body.title || "").trim().slice(0, 120);
+    if (!title) return sendJson(res, 400, { error: "bad_request", message: "Give your song a title first." });
+    const entry = { title, artist: String(body.artist || "").trim().slice(0, 80), plan: check.plan.name, submittedAt: new Date().toISOString() };
+    radioSubmissions.push(entry);
+    try {
+      fs.mkdirSync(path.dirname(RADIO_SUBMISSIONS_FILE), { recursive: true });
+      fs.writeFileSync(RADIO_SUBMISSIONS_FILE, JSON.stringify(radioSubmissions, null, 2));
+    } catch (e) { console.error("Could not save radio submission:", e.message); }
+    return sendJson(res, 200, { ok: true, message: "Submitted for radio consideration. The Athena owners pick what plays on the station — if yours is chosen, it'll be added to the playlist." });
+  }
+
+  if (urlPath.startsWith("/radio/") && urlPath.endsWith(".mp3") && req.method === "GET") {
+    return serveRadioTrack(req, res, urlPath);
   }
 
   if (urlPath.startsWith("/api/")) {
