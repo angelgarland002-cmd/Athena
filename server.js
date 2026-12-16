@@ -167,9 +167,24 @@ function buildElevenLabsBody({ prompt, lyrics, styles, sounds, vocals, lengthSec
     let sections = cleanLyrics.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
     if (sections.length === 0) sections = [cleanLyrics];
     if (sections.length > 30) sections = sections.slice(0, 30);
-    const perChunk = Math.max(3000, Math.min(120000, Math.round(lengthMs / sections.length)));
-    const chunks = sections.map((text) => ({
-      text: text.slice(0, 6000),
+    // ElevenLabs expects each chunk to start with a section label
+    // like [Verse 1], at most 30 lines of 200 characters. Plain
+    // subscriber lyrics often have no label, so add one.
+    const labeled = sections.map((text, i) => {
+      const lines = text.split("\n").map((l) => l.trim()).filter(Boolean)
+        .slice(0, 29).map((l) => l.slice(0, 200));
+      if (!/^\[[^\]]+\]/.test(lines[0] || "")) lines.unshift(`[Verse ${i + 1}]`);
+      return lines.join("\n").slice(0, 6000);
+    });
+    // One short section asked to fill 3 minutes would exceed the
+    // 120s-per-chunk cap; repeat it as a chorus chunk instead of
+    // silently shortening the song.
+    while (labeled.length < 30 && lengthMs / labeled.length > 120000) {
+      labeled.push(labeled[labeled.length - 1].replace(/^\[[^\]]+\]/, "[Chorus]"));
+    }
+    const perChunk = Math.max(3000, Math.min(120000, Math.round(lengthMs / labeled.length)));
+    const chunks = labeled.map((text) => ({
+      text,
       duration_ms: perChunk,
       positive_styles: styleBits.slice(0, 50),
       negative_styles: [],

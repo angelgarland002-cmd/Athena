@@ -49,6 +49,12 @@ fetch("/api/status")
   .then((r) => r.json())
   .then((data) => {
     generationConnected = data.generationConnected;
+    if (generationConnected) {
+      // Real generation is on: hide the speaker-test demo sound so
+      // nobody mistakes its simple tone for an Athena song.
+      $("demo-sound").classList.add("hidden");
+      const hint = $("demo-hint"); if (hint) hint.classList.add("hidden");
+    }
     if (!generationConnected) {
       const banner = $("gen-banner");
       banner.textContent =
