@@ -150,6 +150,7 @@ $("generate").addEventListener("click", async () => {
         styles: picked("style-chips"),
         sounds: picked("sound-chips"),
         vocals: $("vocals").value,
+        language: $("language").value,
         lengthSec: parseInt($("length").value, 10),
         instrumental: $("instrumental").checked,
       }),

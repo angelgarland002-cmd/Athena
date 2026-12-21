@@ -155,9 +155,27 @@ function serveStatic(req, res, urlPath) {
 // Build the ElevenLabs request. With subscriber lyrics we use a
 // composition plan (the documented way to control exact lyrics);
 // without lyrics, a plain prompt.
-function buildElevenLabsBody({ prompt, lyrics, styles, sounds, vocals, lengthSec, instrumental }) {
+const SONG_LANGUAGES = new Set([
+  "English", "Spanish", "German", "French", "Portuguese", "Italian",
+  "Chinese", "Japanese", "Korean", "Hindi", "Arabic", "Russian",
+  "Dutch", "Polish", "Turkish", "Vietnamese", "Tagalog", "Ukrainian",
+]);
+function buildElevenLabsBody({ prompt, lyrics, styles, sounds, vocals, language, lengthSec, instrumental }) {
   const styleBits = [...(styles || []), ...(sounds || [])].filter(Boolean);
   if (vocals && !instrumental) styleBits.push(vocals + " vocals");
+  // Language picker (Gordon, Dec 21): subscribers can sing in their
+  // own language. Whitelist only — never pass free text through.
+  // English is the default and changes nothing; any other language
+  // is added as a singing instruction for both prompt mode and
+  // own-lyrics mode, without altering the subscriber's lyrics.
+  const songLanguage = SONG_LANGUAGES.has(language) ? language : "English";
+  const languageInstruction =
+    songLanguage !== "English" && !instrumental
+      ? `Sing the entire song in ${songLanguage}. All sung lyrics must be in ${songLanguage}.`
+      : "";
+  if (languageInstruction) {
+    styleBits.push(`sung in ${songLanguage}`, `${songLanguage} lyrics`);
+  }
   const lengthMs = Math.min(Math.max(lengthSec || 60, 10), config.maxSongSeconds) * 1000;
 
   const cleanLyrics = (lyrics || "").trim();
@@ -193,7 +211,7 @@ function buildElevenLabsBody({ prompt, lyrics, styles, sounds, vocals, lengthSec
     return { composition_plan: { chunks }, model_id: config.elevenLabsModel };
   }
 
-  const fullPrompt = [styleBits.join(", "), prompt].filter(Boolean).join(". ");
+  const fullPrompt = [styleBits.join(", "), prompt, languageInstruction].filter(Boolean).join(". ");
   return {
     prompt: fullPrompt || "A great original song",
     music_length_ms: lengthMs,
