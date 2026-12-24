@@ -319,10 +319,24 @@ function personalCode(email, planKey) {
   for (let i = 0; i < 8; i++) suffix += alphabet[digest[i] % alphabet.length];
   return "ATHENA-" + suffix;
 }
+function stripeKey() {
+  const value = String(process.env.STRIPE_SECRET_KEY || "");
+  const match = value.match(/(?:rk|sk)_(?:live|test)_[A-Za-z0-9]+/);
+  return match ? match[0] : value.trim().replace(/^["']|["']$/g, "");
+}
+function stripeKeyShape() {
+  const key = stripeKey();
+  if (!key) return "missing";
+  if (/^rk_live_/.test(key)) return "live_restricted";
+  if (/^sk_live_/.test(key)) return "live_secret";
+  if (/^(rk|sk)_test_/.test(key)) return "test_key";
+  if (/^pk_/.test(key)) return "publishable_not_secret";
+  return "unrecognized_format";
+}
 async function stripeGet(pathname, params) {
   const qs = new URLSearchParams(params || {}).toString();
   const res = await fetch("https://api.stripe.com" + pathname + (qs ? "?" + qs : ""), {
-    headers: { Authorization: "Bearer " + process.env.STRIPE_SECRET_KEY },
+    headers: { Authorization: "Bearer " + stripeKey() },
     signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) throw new Error("Stripe " + res.status);
@@ -350,7 +364,7 @@ async function handleClaim(req, res) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return sendJson(res, 400, { error: "bad_email", message: "That email doesn't look right. Enter the email you used at checkout." });
   }
-  if (!process.env.STRIPE_SECRET_KEY) {
+  if (!stripeKey()) {
     return sendJson(res, 503, { error: "not_connected", message: "Automatic access is being switched on right now. If you already have an access code, use that — or contact us and we'll get you in." });
   }
   const brakeKey = email + "|" + (req.socket.remoteAddress || "");
@@ -444,7 +458,8 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       app: "Athena",
       generationConnected: !!process.env.ELEVENLABS_API_KEY,
-      automaticAccess: !!process.env.STRIPE_SECRET_KEY,
+      automaticAccess: !!stripeKey(),
+      stripeKeyShape: stripeKeyShape(),
       plans: Object.entries(config.plans).map(([key, p]) => ({
         key,
         name: p.name,
