@@ -61,13 +61,20 @@ function monthKey() {
 }
 
 // Returns { ok, plan, planKey, used, limit, remaining } or { ok:false, ... }
+function normalizeCode(code) {
+  return String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
 function checkCode(code) {
   if (!code || typeof code !== "string") return { ok: false, reason: "missing" };
-  const entry = loadCodes()[code.trim().toUpperCase()] || issuedCodes[code.trim().toUpperCase()];
+  const wanted = normalizeCode(code);
+  const allCodes = { ...loadCodes(), ...issuedCodes };
+  const canonical = Object.keys(allCodes).find((key) => normalizeCode(key) === wanted);
+  const entry = canonical ? allCodes[canonical] : null;
   if (!entry || !config.plans[entry.plan]) return { ok: false, reason: "invalid" };
   const plan = config.plans[entry.plan];
   const usage = loadUsage();
-  const used = (usage[code.trim().toUpperCase()] || {})[monthKey()] || 0;
+  const used = (usage[canonical] || {})[monthKey()] || 0;
   return {
     ok: true,
     planKey: entry.plan,
