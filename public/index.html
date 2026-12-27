@@ -217,6 +217,50 @@
     </div>
     <p id="mix-status" class="status"></p>
     <p class="hint">To save your mix: tap Record, play the song through, tap Stop, then Download. The download is a webm audio file.</p>
+    <!-- ============ PLAY ALONG ============ -->
+    <div id="play-along" class="play-along">
+      <h3>🎸 Play Along — add your own guitar</h3>
+      <p class="hint">Play your real guitar (or any instrument) over an Athena song, then hear it mixed together and download it. Use headphones if you can, so the song doesn't get recorded back into the microphone.</p>
+
+      <label class="field-label">Step 1 — Pick the backing song</label>
+      <div class="row wrap">
+        <select id="pa-song"></select>
+        <button id="pa-load" class="btn secondary big">Load backing song</button>
+      </div>
+      <label class="field-label">…or upload a backing song file</label>
+      <input id="pa-backing-upload" type="file" accept="audio/*">
+      <p id="pa-now" class="status">No backing song loaded yet.</p>
+      <audio id="pa-backing" controls></audio>
+
+      <label class="field-label">Step 2 — Record your guitar while the song plays</label>
+      <div class="row wrap">
+        <button id="pa-record" class="btn primary big">🎸 Record my guitar</button>
+      </div>
+      <label class="field-label">…or upload a guitar recording</label>
+      <input id="pa-instrument-upload" type="file" accept="audio/*">
+      <p id="pa-instrument-now" class="status">No guitar recording yet.</p>
+      <audio id="pa-instrument" controls></audio>
+
+      <label class="field-label">Step 3 — Balance the two volumes</label>
+      <div class="pa-slider">
+        <label for="pa-backing-volume">Backing song volume</label>
+        <input type="range" id="pa-backing-volume" min="0" max="150" value="80">
+      </div>
+      <div class="pa-slider">
+        <label for="pa-instrument-volume">My guitar volume</label>
+        <input type="range" id="pa-instrument-volume" min="0" max="200" value="120">
+      </div>
+
+      <label class="field-label">Step 4 — Hear it together, then keep it</label>
+      <div class="row wrap">
+        <button id="pa-play-mix" class="btn primary big">▶ Play my mix</button>
+        <button id="pa-stop-mix" class="btn secondary big">⏹ Stop</button>
+        <button id="pa-record-mix" class="btn secondary big">⏺ Record mix to download</button>
+        <a id="pa-download" class="btn secondary big hidden" download="athena-play-along-mix.webm">⬇ Download my mix</a>
+      </div>
+      <p id="pa-status" class="status"></p>
+      <p class="hint">To download: tap "Record mix to download", let it play through, tap Stop, then tap Download. Recording your guitar and mixing do not use a song credit.</p>
+    </div>
   </section>
 
 

@@ -363,10 +363,12 @@ let studioCtx = null, studioNodes = null, studioTitle = "";
 
 function refreshStudioSongs() {
   const songs = loadLibrary();
-  const sel = $("studio-song");
-  sel.innerHTML = songs.length
+  const options = songs.length
     ? songs.map((s, i) => `<option value="${i}">🎵 ${s.title}</option>`).join("")
     : `<option value="">No songs in your Library yet</option>`;
+  $("studio-song").innerHTML = options;
+  const paSel = $("pa-song");
+  if (paSel) paSel.innerHTML = options;
 }
 refreshStudioSongs();
 
@@ -477,6 +479,162 @@ $("mix-record").addEventListener("click", () => {
   btn.textContent = "⏹ Stop recording";
   $("mix-status").textContent = "⏺ Recording your mix… play the song and move the sliders. Tap Stop when you're done.";
   studioPlayer.play().catch(() => {});
+});
+
+// ---------- play along (record/upload instrument over a backing song) ----------
+const paBacking = $("pa-backing");
+const paInstrument = $("pa-instrument");
+let paCtx = null, paNodes = null, paBackingTitle = "";
+let paMicRecorder = null, paMicChunks = [], paMicStream = null;
+let paMixRecorder = null, paMixChunks = [];
+
+function paStatus(msg) { $("pa-status").textContent = msg; }
+
+function loadPaBacking(src, title) {
+  paBackingTitle = title;
+  paBacking.src = src;
+  $("pa-now").textContent = "🎵 Backing song loaded: " + title + " — now record your guitar in Step 2.";
+}
+$("pa-load").addEventListener("click", () => {
+  const songs = loadLibrary();
+  const i = parseInt($("pa-song").value, 10);
+  if (!songs[i]) {
+    $("pa-now").textContent = "No Library song to load — make one in Create and save it, or upload a backing file below.";
+    return;
+  }
+  loadPaBacking(songs[i].dataUrl, songs[i].title);
+});
+$("pa-backing-upload").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  loadPaBacking(URL.createObjectURL(file), file.name.replace(/\.[^.]+$/, ""));
+});
+$("pa-instrument-upload").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  paInstrument.src = URL.createObjectURL(file);
+  $("pa-instrument-now").textContent = "🎸 Guitar recording loaded: " + file.name + " — balance the volumes in Step 3, then play your mix.";
+});
+
+// One shared graph: backing + instrument, each with its own volume,
+// both heard live and both sent to the mix recorder.
+function ensurePaGraph() {
+  if (paCtx) { paCtx.resume().catch(() => {}); return true; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return false;
+  paCtx = new AC();
+  const backingGain = paCtx.createGain();
+  const instrumentGain = paCtx.createGain();
+  const recordDest = paCtx.createMediaStreamDestination();
+  paCtx.createMediaElementSource(paBacking).connect(backingGain);
+  paCtx.createMediaElementSource(paInstrument).connect(instrumentGain);
+  backingGain.connect(paCtx.destination); backingGain.connect(recordDest);
+  instrumentGain.connect(paCtx.destination); instrumentGain.connect(recordDest);
+  paNodes = { backingGain, instrumentGain, recordDest };
+  applyPaVolumes();
+  return true;
+}
+function applyPaVolumes() {
+  if (!paNodes) return;
+  const t = paCtx.currentTime;
+  paNodes.backingGain.gain.setTargetAtTime(parseInt($("pa-backing-volume").value, 10) / 100, t, 0.03);
+  paNodes.instrumentGain.gain.setTargetAtTime(parseInt($("pa-instrument-volume").value, 10) / 100, t, 0.03);
+}
+["pa-backing-volume", "pa-instrument-volume"].forEach((id) =>
+  $(id).addEventListener("input", () => { ensurePaGraph(); applyPaVolumes(); })
+);
+
+// Record the live instrument while the backing song plays.
+$("pa-record").addEventListener("click", async () => {
+  const btn = $("pa-record");
+  if (paMicRecorder && paMicRecorder.state === "recording") {
+    paMicRecorder.stop();
+    return;
+  }
+  if (!paBacking.src) {
+    paStatus("Load a backing song first (Step 1), then record your guitar over it.");
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+    paStatus("This browser can't record from the microphone. You can still upload a guitar recording below instead.");
+    return;
+  }
+  try {
+    paMicStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    });
+  } catch (err) {
+    paStatus("Athena couldn't use the microphone. Tap Allow if your phone asks, check the microphone permission for this site, then try again — or upload a guitar recording below instead.");
+    return;
+  }
+  paMicChunks = [];
+  paMicRecorder = new MediaRecorder(paMicStream);
+  paMicRecorder.ondataavailable = (e) => { if (e.data.size) paMicChunks.push(e.data); };
+  paMicRecorder.onstop = () => {
+    if (paMicStream) paMicStream.getTracks().forEach((t) => t.stop());
+    paBacking.pause();
+    const blob = new Blob(paMicChunks, { type: paMicRecorder.mimeType || "audio/webm" });
+    paInstrument.src = URL.createObjectURL(blob);
+    $("pa-instrument-now").textContent = "🎸 Your guitar is recorded. Balance the volumes in Step 3, then tap Play my mix.";
+    btn.textContent = "🎸 Record my guitar";
+    paStatus("✅ Guitar recorded — now hear it together with the song in Step 4.");
+  };
+  ensurePaGraph(); applyPaVolumes();
+  paBacking.currentTime = 0;
+  paMicRecorder.start();
+  btn.textContent = "⏹ Stop recording";
+  paStatus("⏺ Recording… the backing song is playing. Play your guitar now, then tap Stop recording.");
+  paBacking.play().catch(() => {
+    paStatus("⏺ Recording your guitar. Tap play on the backing song above if it didn't start, then tap Stop recording when you're done.");
+  });
+});
+
+function playPaMix(fromStart) {
+  if (!paBacking.src) { paStatus("Load a backing song first (Step 1)."); return false; }
+  if (!paInstrument.src) { paStatus("Record or upload your guitar first (Step 2)."); return false; }
+  ensurePaGraph(); applyPaVolumes();
+  if (fromStart) { paBacking.currentTime = 0; paInstrument.currentTime = 0; }
+  paBacking.play().catch(() => {});
+  paInstrument.play().catch(() => {});
+  return true;
+}
+$("pa-play-mix").addEventListener("click", () => {
+  if (playPaMix(true)) paStatus("▶ Playing your mix — backing song plus your guitar. Move the volume sliders while it plays.");
+});
+$("pa-stop-mix").addEventListener("click", () => {
+  paBacking.pause(); paInstrument.pause();
+  if (paMixRecorder && paMixRecorder.state === "recording") paMixRecorder.stop();
+  paStatus("Stopped.");
+});
+
+// Record the combined mix so it can be downloaded.
+$("pa-record-mix").addEventListener("click", () => {
+  const btn = $("pa-record-mix");
+  if (paMixRecorder && paMixRecorder.state === "recording") {
+    paMixRecorder.stop();
+    paBacking.pause(); paInstrument.pause();
+    return;
+  }
+  if (!window.MediaRecorder) {
+    paStatus("Recording isn't supported in this browser — you can still play the mix live.");
+    return;
+  }
+  if (!playPaMix(true)) return;
+  paMixChunks = [];
+  paMixRecorder = new MediaRecorder(paNodes.recordDest.stream);
+  paMixRecorder.ondataavailable = (e) => { if (e.data.size) paMixChunks.push(e.data); };
+  paMixRecorder.onstop = () => {
+    const blob = new Blob(paMixChunks, { type: paMixRecorder.mimeType || "audio/webm" });
+    const link = $("pa-download");
+    link.href = URL.createObjectURL(blob);
+    link.download = (paBackingTitle || "athena-play-along").replace(/[^\w\- ]/g, "") + " (play along mix).webm";
+    link.classList.remove("hidden");
+    btn.textContent = "⏺ Record mix to download";
+    paStatus("✅ Mix recorded — tap Download my mix to keep it.");
+  };
+  paMixRecorder.start();
+  btn.textContent = "⏹ Stop and finish download";
+  paStatus("⏺ Recording the mix… let it play through, then tap Stop and finish download.");
 });
 
 // ---------- Athena's Community board + feedback ----------
