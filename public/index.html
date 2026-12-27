@@ -220,19 +220,19 @@
     <!-- ============ PLAY ALONG ============ -->
     <div id="play-along" class="play-along">
       <h3>🎸 Play Along — add your own guitar</h3>
-      <p class="hint">Play your real guitar (or any instrument) over an Athena song, then hear it mixed together and download it. Use headphones if you can, so the song doesn't get recorded back into the microphone.</p>
+      <p class="hint">Play your real guitar (or any instrument) over an Athena song — or record it by itself, with no song, and save it to your Library to play with later. Use headphones if you can, so the song doesn't get recorded back into the microphone.</p>
 
-      <label class="field-label">Step 1 — Pick the backing song</label>
+      <label class="field-label">Step 1 — Pick a backing song (optional — skip this to record your guitar by itself)</label>
       <div class="row wrap">
         <select id="pa-song"></select>
         <button id="pa-load" class="btn secondary big">Load backing song</button>
       </div>
       <label class="field-label">…or upload a backing song file</label>
       <input id="pa-backing-upload" type="file" accept="audio/*">
-      <p id="pa-now" class="status">No backing song loaded yet.</p>
+      <p id="pa-now" class="status">No backing song loaded — that's fine, you can record your guitar by itself in Step 2.</p>
       <audio id="pa-backing" controls></audio>
 
-      <label class="field-label">Step 2 — Record your guitar while the song plays</label>
+      <label class="field-label">Step 2 — Record your guitar (with the song, or by itself)</label>
       <div class="row wrap">
         <button id="pa-record" class="btn primary big">🎸 Record my guitar</button>
       </div>
@@ -240,6 +240,11 @@
       <input id="pa-instrument-upload" type="file" accept="audio/*">
       <p id="pa-instrument-now" class="status">No guitar recording yet.</p>
       <audio id="pa-instrument" controls></audio>
+      <div id="pa-save-row" class="hidden">
+        <label class="field-label" for="pa-save-title">Name your guitar recording</label>
+        <input id="pa-save-title" type="text" value="My guitar recording">
+        <button id="pa-save-library" class="btn primary big">💾 Save my guitar to Library</button>
+      </div>
 
       <label class="field-label">Step 3 — Balance the two volumes</label>
       <div class="pa-slider">
