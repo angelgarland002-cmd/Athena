@@ -494,7 +494,9 @@ function paStatus(msg) { $("pa-status").textContent = msg; }
 function loadPaBacking(src, title) {
   paBackingTitle = title;
   paBacking.src = src;
-  $("pa-now").textContent = "🎵 Backing song loaded: " + title + " — now record your guitar in Step 2.";
+  paBacking.muted = false;
+  applyPaNativeVolumes();
+  $("pa-now").textContent = "🎵 Backing song loaded: " + title + " — tap ▶ Hear the backing track to check you can hear it, then record your guitar in Step 2.";
 }
 $("pa-load").addEventListener("click", () => {
   const songs = loadLibrary();
@@ -519,23 +521,36 @@ $("pa-instrument-upload").addEventListener("change", (e) => {
   $("pa-instrument-now").textContent = "🎸 Guitar recording loaded: " + file.name + " — save it to your Library below, or play your mix in Step 4.";
 });
 
-// One shared graph: backing + instrument, each with its own volume,
-// both heard live and both sent to the mix recorder.
-function ensurePaGraph() {
-  if (paCtx) { paCtx.resume().catch(() => {}); return true; }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return false;
-  paCtx = new AC();
-  const backingGain = paCtx.createGain();
-  const instrumentGain = paCtx.createGain();
-  const recordDest = paCtx.createMediaStreamDestination();
-  paCtx.createMediaElementSource(paBacking).connect(backingGain);
-  paCtx.createMediaElementSource(paInstrument).connect(instrumentGain);
-  backingGain.connect(paCtx.destination); backingGain.connect(recordDest);
-  instrumentGain.connect(paCtx.destination); instrumentGain.connect(recordDest);
-  paNodes = { backingGain, instrumentGain, recordDest };
+// Audible-first playback: hearing the backing track, recording over it, and
+// playing the mix use the plain <audio> elements, so sound never depends on
+// an AudioContext. The WebAudio graph is only built for "Record mix to
+// download" (it is needed to capture both tracks into one file), and it is
+// created + resumed inside that tap. Routing an element through a suspended
+// context is what made the backing track show moving numbers with no sound.
+async function ensurePaGraph() {
+  if (!paCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    paCtx = new AC();
+    const backingGain = paCtx.createGain();
+    const instrumentGain = paCtx.createGain();
+    const recordDest = paCtx.createMediaStreamDestination();
+    paCtx.createMediaElementSource(paBacking).connect(backingGain);
+    paCtx.createMediaElementSource(paInstrument).connect(instrumentGain);
+    backingGain.connect(paCtx.destination); backingGain.connect(recordDest);
+    instrumentGain.connect(paCtx.destination); instrumentGain.connect(recordDest);
+    paNodes = { backingGain, instrumentGain, recordDest };
+  }
+  try { await paCtx.resume(); } catch (e) { /* checked below */ }
   applyPaVolumes();
-  return true;
+  return paCtx.state === "running";
+}
+// If a graph already exists (mix was recorded earlier), the elements are
+// routed through it, so it must be running before anything plays.
+async function resumePaGraphIfAny() {
+  if (!paCtx) return true;
+  try { await paCtx.resume(); } catch (e) { /* checked below */ }
+  return paCtx.state === "running";
 }
 function applyPaVolumes() {
   if (!paNodes) return;
@@ -543,15 +558,66 @@ function applyPaVolumes() {
   paNodes.backingGain.gain.setTargetAtTime(parseInt($("pa-backing-volume").value, 10) / 100, t, 0.03);
   paNodes.instrumentGain.gain.setTargetAtTime(parseInt($("pa-instrument-volume").value, 10) / 100, t, 0.03);
 }
+// Native element volumes (capped at 100% — boosts above that apply in the
+// recorded mix). Never creates the graph: touching a slider must not be
+// able to silence playback.
+function applyPaNativeVolumes() {
+  paBacking.volume = Math.min(1, parseInt($("pa-backing-volume").value, 10) / 100);
+  paInstrument.volume = Math.min(1, parseInt($("pa-instrument-volume").value, 10) / 100);
+}
 ["pa-backing-volume", "pa-instrument-volume"].forEach((id) =>
-  $(id).addEventListener("input", () => { ensurePaGraph(); applyPaVolumes(); })
+  $(id).addEventListener("input", () => { applyPaNativeVolumes(); applyPaVolumes(); })
 );
+applyPaNativeVolumes();
+
+// Hear the backing track by itself before recording, so timing is real.
+$("pa-hear").addEventListener("click", async () => {
+  const btn = $("pa-hear");
+  if (!paBacking.paused) { paBacking.pause(); return; }
+  if (!paBacking.src) {
+    $("pa-now").textContent = "Load a backing song first (pick one above and tap Load backing song), then tap Hear the backing track.";
+    return;
+  }
+  // Resume inside this tap, before any other await.
+  if (!(await resumePaGraphIfAny())) {
+    paStatus("⚠️ The phone blocked the sound. Tap ▶ Hear the backing track again, and turn the phone volume up.");
+    return;
+  }
+  paBacking.muted = false;
+  applyPaNativeVolumes(); applyPaVolumes();
+  try {
+    await paBacking.play();
+    paStatus("▶ That's your backing track. If you can hear it, you're ready — tap 🎸 Record my guitar in Step 2 and play along with it.");
+  } catch (e) {
+    btn.textContent = "▶ Hear the backing track";
+    paStatus("⚠️ The backing track didn't start. Tap ▶ Hear the backing track again, and turn the phone volume up.");
+  }
+});
+paBacking.addEventListener("play", () => { $("pa-hear").textContent = "⏹ Stop the backing track"; });
+paBacking.addEventListener("pause", () => { $("pa-hear").textContent = "▶ Hear the backing track"; });
+paBacking.addEventListener("ended", () => { $("pa-hear").textContent = "▶ Hear the backing track"; });
 
 // Record the live instrument while the backing song plays.
 $("pa-record").addEventListener("click", async () => {
   const btn = $("pa-record");
   if (paMicRecorder && paMicRecorder.state === "recording") {
     paMicRecorder.stop();
+    return;
+  }
+  // Inside the tap, before waiting on the microphone: wake the audio graph
+  // if one exists, and unlock the backing element so it can start the
+  // moment recording does (Android blocks sound started after an await).
+  const graphReady = resumePaGraphIfAny();
+  if (paBacking.src) {
+    paBacking.muted = false;
+    applyPaNativeVolumes(); applyPaVolumes();
+    const prime = paBacking.play();
+    if (prime && prime.catch) prime.catch(() => {});
+    paBacking.pause();
+    paBacking.currentTime = 0;
+  }
+  if (!(await graphReady)) {
+    paStatus("⚠️ The phone blocked the backing-track sound, so recording didn't start. Tap ▶ Hear the backing track first — when you can hear it, tap Record my guitar.");
     return;
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
@@ -580,30 +646,47 @@ $("pa-record").addEventListener("click", async () => {
     btn.textContent = "🎸 Record my guitar";
     paStatus("✅ Guitar recorded — tap Save my guitar to Library to keep it in Athena.");
   };
-  ensurePaGraph(); applyPaVolumes();
+  applyPaNativeVolumes(); applyPaVolumes();
   if (paBacking.src) paBacking.currentTime = 0;
   paMicRecorder.start();
   btn.textContent = "⏹ Stop recording";
   if (paBacking.src) {
     paStatus("⏺ Recording… the backing song is playing. Play your guitar now, then tap Stop recording.");
-    paBacking.play().catch(() => {
-      paStatus("⏺ Recording your guitar. Tap play on the backing song above if it didn't start, then tap Stop recording when you're done.");
-    });
+    try {
+      await paBacking.play();
+    } catch (e) {
+      // Never silently record against a backing track they can't hear.
+      paMicRecorder.onstop = null;
+      try { paMicRecorder.stop(); } catch (err) {}
+      if (paMicStream) paMicStream.getTracks().forEach((t) => t.stop());
+      btn.textContent = "🎸 Record my guitar";
+      paStatus("⚠️ The backing track wouldn't play out loud, so recording stopped — nothing was recorded. Tap ▶ Hear the backing track, turn the phone volume up, then tap Record my guitar again.");
+    }
   } else {
     paStatus("⏺ Recording your guitar by itself. Play now, then tap Stop recording when you're done.");
   }
 });
 
-function playPaMix(fromStart) {
+async function playPaMix(fromStart) {
   if (!paBacking.src && !paInstrument.src) { paStatus("Record your guitar first (Step 2), or load a backing song in Step 1."); return false; }
-  ensurePaGraph(); applyPaVolumes();
+  if (!(await resumePaGraphIfAny())) {
+    paStatus("⚠️ The phone blocked the sound. Tap ▶ Play my mix again, and turn the phone volume up.");
+    return false;
+  }
+  paBacking.muted = false; paInstrument.muted = false;
+  applyPaNativeVolumes(); applyPaVolumes();
   if (fromStart) { if (paBacking.src) paBacking.currentTime = 0; if (paInstrument.src) paInstrument.currentTime = 0; }
-  if (paBacking.src) paBacking.play().catch(() => {});
-  if (paInstrument.src) paInstrument.play().catch(() => {});
+  const plays = [];
+  if (paBacking.src) plays.push(paBacking.play());
+  if (paInstrument.src) plays.push(paInstrument.play());
+  try { await Promise.all(plays); } catch (e) {
+    paStatus("⚠️ The mix didn't start playing. Tap ▶ Play my mix again, and turn the phone volume up.");
+    return false;
+  }
   return true;
 }
-$("pa-play-mix").addEventListener("click", () => {
-  if (playPaMix(true)) paStatus(paBacking.src ? "▶ Playing your mix — backing song plus your guitar. Move the volume sliders while it plays." : "▶ Playing your guitar recording.");
+$("pa-play-mix").addEventListener("click", async () => {
+  if (await playPaMix(true)) paStatus(paBacking.src ? "▶ Playing your mix — backing song plus your guitar. Move the volume sliders while it plays." : "▶ Playing your guitar recording.");
 });
 $("pa-stop-mix").addEventListener("click", () => {
   paBacking.pause(); paInstrument.pause();
@@ -632,7 +715,7 @@ $("pa-save-library").addEventListener("click", () => {
 });
 
 // Record the combined mix so it can be downloaded.
-$("pa-record-mix").addEventListener("click", () => {
+$("pa-record-mix").addEventListener("click", async () => {
   const btn = $("pa-record-mix");
   if (paMixRecorder && paMixRecorder.state === "recording") {
     paMixRecorder.stop();
@@ -643,7 +726,14 @@ $("pa-record-mix").addEventListener("click", () => {
     paStatus("Recording isn't supported in this browser — you can still play the mix live.");
     return;
   }
-  if (!playPaMix(true)) return;
+  if (!paBacking.src && !paInstrument.src) { paStatus("Record your guitar first (Step 2), or load a backing song in Step 1."); return; }
+  // The one place the WebAudio graph is needed — build and wake it inside
+  // this tap, and only record once it is really running and audible.
+  if (!(await ensurePaGraph())) {
+    paStatus("⚠️ The phone blocked the sound, so the mix wasn't recorded. Tap ▶ Hear the backing track to check the sound, then try Record mix to download again.");
+    return;
+  }
+  if (!(await playPaMix(true))) return;
   paMixChunks = [];
   paMixRecorder = new MediaRecorder(paNodes.recordDest.stream);
   paMixRecorder.ondataavailable = (e) => { if (e.data.size) paMixChunks.push(e.data); };
